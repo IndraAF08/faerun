@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Faerun</title>
+<meta name="claude:search" content="Faerun, game petualangan teks fantasi berbahasa Indonesia, mirip AI Dungeon dengan aturan ala D&D. Pemain memilih ras, class, dan stat, mengubah latar cerita, lalu mengetik aksi dan melempar d20. Tampilannya seperti buku cerita dengan lembar karakter.">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e4ebe6;--card:#fbfcf8;--ink:#1b2c31;--mut:#546a6c;--line:#b9cac2;--gold:#7d5d0c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10222a;--card:#18313a;--ink:#e7e4d4;--mut:#9db3b2;--line:#31505a;--gold:#dcae4c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10222a;--card:#18313a;--ink:#e7e4d4;--mut:#9db3b2;--line:#31505a;--gold:#dcae4c;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Alegreya Sans',sans-serif}
+main,claude-header{display:block;max-width:980px;margin:auto;padding:12px 16px}
+claude-header{display:flex;align-items:center;gap:8px}
+h1,h2{font-family:'IM Fell English',serif;font-weight:400;margin:0}h1{margin-right:auto;color:var(--gold)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.game{grid-template-columns:1fr 260px}
+@media(max-width:700px){.cols,.game{grid-template-columns:1fr}}
+section,aside{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+label{display:block;margin-top:10px;color:var(--mut)}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+input,textarea,label select{width:100%}
+button{cursor:pointer}button.main{background:var(--gold);color:var(--card);border-color:var(--gold);font-weight:700}
+button:disabled{opacity:.5}:focus-visible{outline:2px solid var(--gold)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;text-align:center}
+.stats div{border:1px solid var(--line);border-radius:8px 8px 22px 22px;padding:6px}
+.stats b{display:block;font-size:1.4rem;color:var(--gold)}.stats input{text-align:center;padding:2px}
+#log{height:56vh;overflow:auto;font-family:'IM Fell English',serif;font-size:1.15rem;line-height:1.65;white-space:pre-wrap}
+#log .p{color:var(--gold)}#log .d{font:.95rem 'Alegreya Sans',sans-serif;color:var(--mut)}
+#in{flex:1;min-width:180px}
+#die{width:76px;height:84px;margin:0 auto 8px;display:grid;place-items:center;background:var(--gold);color:var(--card);font:2rem 'IM Fell English',serif;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+[hidden]{display:none!important}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}summary{cursor:pointer}
+</style>
+</head>
+<body>
+<claude-header><h1>Faerun</h1><button id="edit" hidden>Ubah karakter</button></claude-header>
+<main><details id="aibox"><summary>Pilih narator AI</summary>
+<label>Penyedia<select id="prov"></select></label>
+<div id="ext">
+<label id="urlrow">URL dasar<input id="url" placeholder="https://…/v1"></label>
+<label>API key<input id="key" type="password" autocomplete="off"></label>
+<label>Model<input id="model" placeholder="Ketik nama model, atau muat daftarnya"></label>
+<div class="row"><button id="load">Muat daftar model</button><select id="pick" hidden aria-label="Daftar model"></select></div>
+<small id="amsg"></small>
+<p><small>Kunci disimpan di browser ini saja. Penyedia selain Claude jalan di GitHub Pages atau file lokal, tidak di halaman claude.ai.</small></p>
+</div></details></main>
+
+<main id="setup">
+<div class="cols">
+<section><h2>Karaktermu</h2>
+<label>Nama<input id="name"></label>
+<label>Ras<select id="race"></select></label>
+<label>Class<select id="cls"></select></label>
+<div class="stats" id="stats"></div>
+<div class="row"><button id="roll">Lempar stat (4d6)</button><button id="std">Stat standar</button></div>
+<p id="info"></p></section>
+<section><h2>Ceritamu</h2>
+<div class="row"><button class="main" id="genall">✨ Buat semua otomatis</button></div><small id="gmsg"></small>
+<label>Dunia<textarea id="world" rows="3"></textarea></label>
+<label>Latar belakang karakter<textarea id="back" rows="3"></textarea></label>
+<label>Sifat dan penampilan<textarea id="trait" rows="2"></textarea></label>
+<label>Adegan pembuka ({nama} diganti nama karakter)<textarea id="open" rows="4"></textarea></label></section>
+</div>
+<div class="row"><button class="main" id="resume" hidden>Lanjutkan petualangan</button><button class="main" id="start">Mulai cerita baru</button></div>
+</main>
+
+<main id="play" hidden>
+<div class="cols game">
+<section>
+<div id="log" aria-live="polite"></div>
+<div class="row">
+<select id="mode" aria-label="Jenis input"><option value="do">Aksi</option><option value="say">Ucapan</option><option value="story">Narasi</option></select>
+<select id="check" aria-label="Cek stat"><option value="">Tanpa dadu</option></select>
+<input id="in" placeholder="Apa yang kamu lakukan?" aria-label="Aksimu">
+<button class="main act" id="send">Kirim</button>
+</div>
+<div class="row"><button class="act" id="cont">Lanjutkan</button><button class="act" id="retry">Ulangi jawaban</button><button class="act" id="undo">Batalkan giliran</button></div>
+<small id="st"></small>
+</section>
+<aside>
+<div id="die" title="Lemparan terakhir">20</div>
+<h2 id="who"></h2><div id="vital"></div>
+<div class="stats" id="sheet"></div>
+<label>Inventori<textarea id="inv" rows="4"></textarea></label>
+</aside>
+</div>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const STATS=['STR','DEX','CON','INT','WIS','CHA'];
+const RACES={Human:[1,1,1,1,1,1],Elf:[0,2,0,1,0,0],'Half-Elf':[0,1,1,0,0,2],Drow:[0,2,0,0,0,1],Dwarf:[1,0,2,0,0,0],Halfling:[0,2,0,0,0,1],Gnome:[0,1,0,2,0,0],'Half-Orc':[2,0,1,0,0,0],Tiefling:[0,0,0,1,0,2],Dragonborn:[2,0,0,0,0,1],Aasimar:[0,0,0,0,1,2],Goliath:[2,0,1,0,0,0],Tabaxi:[0,2,0,0,0,1],Genasi:[0,0,2,1,0,0],Firbolg:[1,0,0,0,2,0],Kenku:[0,2,0,0,1,0],Lizardfolk:[0,0,2,0,1,0],Goblin:[0,2,1,0,0,0]};
+const CLASSES={
+Fighter:[10,[0,2,1,4,5,3],'pedang panjang, perisai, zirah rantai'],
+Wizard:[6,[3,2,1,4,5,0],'tongkat sihir, buku mantra, ramuan mana'],
+Rogue:[8,[1,5,2,3,4,0],'dua belati, alat pembobol, jubah gelap'],
+Cleric:[8,[4,2,0,5,3,1],'gada, simbol suci, ramuan penyembuh'],
+Ranger:[10,[1,4,2,0,3,5],'busur, 20 anak panah, pisau berburu'],
+Bard:[8,[5,1,2,4,3,0],'kecapi, rapier, surat rekomendasi'],
+Barbarian:[12,[0,2,1,4,5,3],'kapak besar, dua tombak lempar, kalung taring'],
+Druid:[8,[4,2,1,3,5,0],'tongkat kayu, kantong herba, sabit kecil'],
+Monk:[8,[1,4,2,0,3,5],'tongkat bo, pisau lempar, tasbih'],
+Paladin:[10,[0,5,2,4,1,3],'palu perang, perisai berlambang, zirah pelat'],
+Sorcerer:[6,[5,2,1,4,3,0],'belati, kristal fokus, ramuan mana'],
+Warlock:[8,[5,2,1,4,3,0],'grimoire perjanjian, belati, jimat hitam'],
+Artificer:[8,[3,2,1,4,5,0],'perkakas, busur silang, bom asap']};
+const FIELDS=['name','race','cls','world','back','trait','open'];
+let S={c:{name:'Arin',race:'Elf',cls:'Ranger',base:[10,15,13,12,14,8],
+world:'Di benua Faerun, Kerajaan Eldamar kehilangan Batu Fajar. Sejak itu kabut hitam merayap dan makhluk malam berkeliaran.',
+back:'Anak penjaga hutan yang desanya lenyap ditelan kabut. Kamu mencari adikmu yang hilang.',
+trait:'Pendiam, waspada, membawa liontin perak.',
+open:'Senja turun ketika {nama} tiba di Kedai Rusa Patah, pos terakhir sebelum wilayah berkabut. Seorang lelaki tua bermata satu menggeser peta lusuh ke mejamu. “Kau mencari yang hilang di kabut,” bisiknya. Di luar, lonceng peringatan mulai berdentang.'},log:[],undo:[]};
+try{S=JSON.parse(localStorage.getItem('faerun'))||S}catch{}
+const save=()=>{try{localStorage.setItem('faerun',JSON.stringify(S))}catch{}};
+const rnd=n=>1+Math.floor(Math.random()*n);
+const total=i=>S.c.base[i]+RACES[S.c.race][i];
+const mod=v=>Math.floor((v-10)/2), sign=n=>(n<0?'−':'+')+Math.abs(n);
+const maxHp=()=>Math.max(1,CLASSES[S.c.cls][0]+mod(total(2)));
+let busy=false,ai=null;
+const ready=(async()=>{try{ai=await window.claude?.use('sample')}catch{}})();
+const PROV={demo:['Tanpa AI (demo)'],claude:['Claude (bawaan claude.ai)'],
+gemini:['Google Gemini','https://generativelanguage.googleapis.com/v1beta/openai'],
+openai:['OpenAI','https://api.openai.com/v1'],
+anthropic:['Anthropic','https://api.anthropic.com/v1'],
+openrouter:['OpenRouter (banyak model)','https://openrouter.ai/api/v1'],
+groq:['Groq','https://api.groq.com/openai/v1'],
+ollama:['Ollama (di komputer sendiri)','http://localhost:11434/v1'],
+custom:['Lainnya (format OpenAI)','']};
+let C={p:window.claude?'claude':'demo',s:{}};
+try{C=JSON.parse(localStorage.getItem('faerun-ai'))||C}catch{}
+if(!PROV[C.p]||(C.p==='claude'&&!window.claude))C.p='demo';
+const saveAI=()=>{try{localStorage.setItem('faerun-ai',JSON.stringify(C))}catch{}};
+const cur=()=>C.s[C.p]??={};
+async function api(path,body){
+const s=cur(),h={'content-type':'application/json'};
+if(C.p==='anthropic')Object.assign(h,{'x-api-key':s.key||'','anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'});
+else if(s.key)h.authorization='Bearer '+s.key;
+const url=(C.p==='custom'?s.url||'':PROV[C.p][1]).replace(/\/$/,'');
+const r=await fetch(url+path,{method:body?'POST':'GET',headers:h,body:body&&JSON.stringify(body)});
+if(!r.ok)throw new Error('HTTP '+r.status);
+return r.json();
+}
+async function ask(q,onText){
+if(C.p==='claude'){await ready;return ai?(await ai(q,{cache:false,onText:o=>onText?.(o.text)})).text:''}
+const an=C.p==='anthropic',model=cur().model;
+if(!model)throw new Error('model belum diisi');
+const d=await api(an?'/messages':'/chat/completions',{model,messages:[{role:'user',content:q}],...(an&&{max_tokens:1000})});
+const t=an?d.content.map(x=>x.text||'').join(''):d.choices[0].message.content;
+if(!t)throw new Error('jawaban kosong');
+return t;
+}
+function aiUI(){
+const s=cur();
+$('#prov').value=C.p;
+$('#ext').hidden=C.p==='demo'||C.p==='claude';
+$('#urlrow').hidden=C.p!=='custom';
+['url','key','model'].forEach(f=>$('#'+f).value=s[f]||'');
+$('#pick').hidden=true;$('#amsg').textContent='';
+$('#st').textContent=C.p==='demo'?'Mode demo: narator sederhana tanpa AI.':'Narator: '+PROV[C.p][0];
+saveAI();
+}
+const any=a=>a[rnd(a.length)-1];
+const GEN={
+name:()=>any(['Arin','Lyra','Kael','Seraphine','Thorin','Nyx','Elowen','Darian','Mira','Vex'])+' '+any(['Daunperak','Batubara','Anginmalam','Tombakfajar','Embunsenja']),
+world:()=>any(['Kerajaan kuno di Faerun retak oleh perang saudara.','Kepulauan Faerun melayang di atas lautan awan.','Gurun Faerun menimbun kota-kota lama.','Utara Faerun membeku sejak matahari meredup.'])+' '+any(['Naga yang tertidur mulai terbangun.','Sihir perlahan menghilang.','Sebuah kultus memburu pecahan mahkota dewa.','Orang-orang lenyap setiap bulan purnama.']),
+back:()=>any(['Mantan prajurit','Yatim piatu jalanan','Murid penyihir yang diusir','Bangsawan tanpa gelar','Anak pandai besi'])+' yang '+any(['mencari saudara yang hilang.','memburu pembunuh gurunya.','ingin menebus kesalahan lama.','membawa peta warisan yang diincar banyak orang.']),
+trait:()=>any(['Pendiam dan waspada','Ceria dan banyak bicara','Keras kepala tapi setia','Licik namun murah hati'])+', '+any(['punya bekas luka di pipi.','selalu membawa liontin perak.','bermata beda warna.','berjubah hijau lusuh.']),
+open:()=>any(['Hujan memaksa {nama} berteduh di kedai. Orang asing berkerudung menaruh peta bernoda darah di mejamu. “Waktu kita sedikit,” bisiknya.','{nama} terbangun di sel batu tanpa ingatan tentang semalam. Pintu sel terbuka sedikit, dan dari lorong terdengar rantai diseret.','Lonceng menara berdentang saat {nama} melintasi pasar. Langit di utara berubah ungu dan orang-orang mulai berlarian.','Di reruntuhan kuil, {nama} menemukan altar yang masih hangat. Dari balik pilar terdengar napas berat.'])};
+async function generate(keys,btn){
+const old=btn.textContent;btn.disabled=true;btn.textContent='Membuat…';$('#gmsg').textContent='';
+let out={};
+if(C.p!=='demo')try{
+const ctx=Object.fromEntries(FIELDS.filter(f=>!keys.includes(f)).map(f=>[f,S.c[f]]));
+const t=await ask(`Buat isian karakter game fantasi ala D&D di dunia Faerun, bahasa Indonesia, segar dan tidak klise (variasi ${rnd(1e6)}). Data yang sudah ada: ${JSON.stringify(ctx)}. Balas HANYA JSON dengan kunci ${keys.join(', ')}. name: nama karakter; world, back, trait: 1–2 kalimat; open: adegan pembuka 3 kalimat yang memakai {nama}.`);
+out=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+}catch{$('#gmsg').textContent='AI gagal, jadi diisi acak tanpa AI.'}
+keys.forEach(k=>{S.c[k]=typeof out[k]==='string'&&out[k]?out[k]:GEN[k]();$('#'+k).value=S.c[k]});
+save();btn.disabled=false;btn.textContent=old;
+}
+
+function sheet(){
+$('#stats').innerHTML=STATS.map((s,i)=>`<div>${s}<b>${total(i)} (${sign(mod(total(i)))})</b><input type="number" min="3" max="18" data-i="${i}" value="${+S.c.base[i]}" aria-label="Nilai dasar ${s}"></div>`).join('');
+$('#info').textContent=`HP ${maxHp()}, AC ${10+mod(total(1))}. Angka besar sudah termasuk bonus ras.`;
+}
+function show(playing){
+$('#setup').hidden=playing;$('#play').hidden=!playing;$('#edit').hidden=!playing;
+$('#resume').hidden=!S.log.length;
+if(playing)draw();else sheet();
+}
+function draw(){
+const c=S.c;
+$('#log').replaceChildren(...S.log.map(e=>{const p=document.createElement('p');p.className=e.t;p.textContent=e.x;
+if(e.t==='n'&&!busy){p.contentEditable=true;p.onblur=()=>{e.x=p.innerText;save()}}return p}));
+$('#log').scrollTop=1e9;
+$('#who').textContent=c.name;
+$('#vital').textContent=`${c.race} ${c.cls} · HP ${S.hp}/${S.max} · AC ${10+mod(total(1))}`+(S.hp?'':' · Pingsan! Batalkan giliran.');
+$('#sheet').innerHTML=STATS.map((s,i)=>`<div>${s}<b>${sign(mod(total(i)))}</b>${total(i)}</div>`).join('');
+$('#inv').value=S.inv;
+document.querySelectorAll('.act').forEach(b=>b.disabled=busy||(!S.hp&&b.id!=='undo'));
+$('#edit').disabled=busy;
+}
+const strip=t=>t.replace(/\[(HP|ITEM)[^\]]*\]?/gi,'').trim();
+function apply(text){
+for(const [,s,n] of text.matchAll(/\[HP\s*([+-])\s*(\d+)\]/gi))S.hp=Math.max(0,Math.min(S.max,S.hp+(s==='+'?+n:-n)));
+for(const [,s,item] of text.matchAll(/\[ITEM\s*([+-])\s*([^\]]+)\]/gi)){
+let a=S.inv.split(',').map(x=>x.trim()).filter(Boolean);
+if(s==='+')a.push(item.trim());else a=a.filter(x=>x.toLowerCase()!==item.trim().toLowerCase());
+S.inv=a.join(', ')}
+}
+function demo(){
+const r=S.log.at(-1)?.r;
+const pool=!r?['Angin membawa bau tanah basah. Dari balik kabut terdengar langkah pelan mendekat.','Lelaki tua itu menunjuk peta: sebuah menara runtuh di utara. Apa keputusanmu?']
+:r.includes('gagal')?['Usahamu meleset. Duri hitam menggores lenganmu, dan sesuatu menggeram di dekatmu. [HP-2]']
+:['Usahamu berhasil. Di balik semak kamu menemukan jejak segar dan sebuah kunci berkarat. [ITEM+kunci berkarat]'];
+return pool[rnd(pool.length)-1];
+}
+async function narrate(){
+busy=true;draw();await ready;
+const c=S.c;
+const q=`Kamu Dungeon Master game petualangan teks fantasi. Jawab dalam bahasa Indonesia, sudut pandang “kamu”, 1–2 paragraf pendek tanpa markdown. Jangan menentukan tindakan pemain. Patuhi hasil dadu dan sesuaikan dengan ras, class, serta barang. Jika HP berubah tulis tag [HP-3] atau [HP+2]; jika barang didapat atau hilang tulis [ITEM+nama] atau [ITEM-nama].
+Dunia: ${c.world}
+Karakter: ${c.name}, ${c.race} ${c.cls}. ${STATS.map((s,i)=>s+' '+total(i)).join(', ')}. HP ${S.hp}/${S.max} (0 = pingsan). Barang: ${S.inv}.
+Latar: ${c.back}
+Sifat: ${c.trait}
+Cerita sejauh ini:
+${S.log.slice(-16).map(e=>e.x).join('\n')}
+Lanjutkan cerita.`;
+const e={t:'n',x:'Narator sedang menulis…',hp:S.hp,inv:S.inv};
+let text;
+if(C.p!=='demo'){
+S.log.push(e);draw();
+try{text=await ask(q,t=>{e.x=strip(t);draw()})}
+catch(err){if(err.code==='not_granted')ai=null;else{S.log.pop();busy=false;draw();$('#st').textContent=`Narator gagal (${err.message||err.code}). Cek kunci dan model, lalu tekan “Ulangi jawaban”.`;return}}
+S.log.pop();
+}
+text=text||demo();
+apply(text);e.x=strip(text);S.log.push(e);
+busy=false;save();draw();
+}
+function snap(){S.undo.push({n:S.log.length,hp:S.hp,inv:S.inv});if(S.undo.length>20)S.undo.shift()}
+function act(){
+const t=$('#in').value.trim();if(!t||busy||!S.hp)return;
+snap();
+const m=$('#mode').value,k=$('#check').value;
+S.log.push({t:'p',x:m==='say'?`Kamu berkata: “${t}”`:m==='story'?t:`> ${t}`});
+if(k!==''){
+const d=rnd(20),b=mod(total(+k)),ok=d===20||(d>1&&d+b>=12);
+const r=d===20?'sukses kritis':d===1?'gagal kritis':ok?'berhasil':'gagal';
+$('#die').textContent=d;
+S.log.push({t:'d',r,x:`Cek ${STATS[k]}: ${d} ${sign(b)} = ${d+b} lawan DC 12, ${r}`});
+}
+$('#in').value='';narrate();
+}
+$('#race').innerHTML=Object.keys(RACES).map(x=>`<option>${x}</option>`).join('');
+$('#cls').innerHTML=Object.keys(CLASSES).map(x=>`<option>${x}</option>`).join('');
+$('#check').innerHTML+=STATS.map((s,i)=>`<option value="${i}">Cek ${s}</option>`).join('');
+FIELDS.forEach(f=>{const el=$('#'+f);el.value=S.c[f];el.oninput=()=>{S.c[f]=el.value;save();if(f==='race'||f==='cls')sheet()}});
+$('#stats').onchange=e=>{S.c.base[e.target.dataset.i]=Math.max(3,Math.min(18,+e.target.value||10));save();sheet()};
+$('#roll').onclick=()=>{S.c.base=STATS.map(()=>{const d=[1,2,3,4].map(()=>rnd(6)).sort();return d[1]+d[2]+d[3]});save();sheet()};
+$('#std').onclick=()=>{CLASSES[S.c.cls][1].forEach((s,i)=>S.c.base[s]=[15,14,13,12,10,8][i]);save();sheet()};
+let sure=false;
+$('#start').onclick=()=>{
+if(S.log.length&&!sure){sure=true;$('#start').textContent='Klik lagi untuk menghapus cerita lama';return}
+sure=false;$('#start').textContent='Mulai cerita baru';
+S.max=S.hp=maxHp();S.inv=CLASSES[S.c.cls][2];S.undo=[];
+S.log=[{t:'n',x:S.c.open.replaceAll('{nama}',S.c.name)}];save();show(true)};
+$('#resume').onclick=()=>{S.max=maxHp();S.hp=Math.min(S.hp,S.max);save();show(true)};
+$('#edit').onclick=()=>show(false);
+$('#send').onclick=act;
+$('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)act()};
+$('#cont').onclick=()=>{snap();narrate()};
+$('#retry').onclick=()=>{const l=S.log.at(-1);if(l.t==='n'){if(l.hp===undefined)return;S.hp=l.hp;S.inv=l.inv;S.log.pop()}narrate()};
+$('#undo').onclick=()=>{const u=S.undo.pop();if(!u)return;S.log.length=u.n;S.hp=u.hp;S.inv=u.inv;save();draw()};
+$('#inv').onchange=e=>{S.inv=e.target.value;save()};
+const KEYS=['name','world','back','trait','open'];
+KEYS.forEach(k=>{const b=document.createElement('button');b.textContent='✨ Buat otomatis';b.onclick=()=>generate([k],b);$('#'+k).parentElement.after(b)});
+$('#genall').onclick=e=>generate(KEYS,e.target);
+$('#prov').innerHTML=Object.entries(PROV).filter(([k])=>k!=='claude'||window.claude).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+$('#prov').onchange=e=>{C.p=e.target.value;aiUI()};
+['url','key','model'].forEach(f=>$('#'+f).oninput=e=>{cur()[f]=e.target.value.trim();saveAI()});
+$('#pick').onchange=e=>{if(e.target.value){$('#model').value=cur().model=e.target.value;saveAI()}};
+$('#load').onclick=async()=>{
+try{const d=await api('/models');
+$('#pick').replaceChildren(new Option('Pilih model',''),...d.data.map(m=>new Option(m.id.replace(/^models\//,''))));
+$('#pick').hidden=false;$('#amsg').textContent=''}
+catch(err){$('#amsg').textContent='Gagal memuat model: '+err.message}
+};
+aiUI();show(false);
+</script>
+</body>
+</html>
